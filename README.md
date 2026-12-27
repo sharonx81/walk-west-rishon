@@ -74,11 +74,13 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 **English**
 - The Rishon LeZion city emblem at the top of the opening screen.
+- Purple opening screen background. Each version gets its own colour, so versions are easy to tell apart.
 
 <div dir="rtl">
 
 **עברית**
 - סמל העיר ראשון לציון בראש מסך הפתיחה.
+- רקע סגול במסך הפתיחה. לכל גרסה יהיה צבע משלה, כדי שיהיה קל להבדיל ביניהן.
 
 </div>
 
