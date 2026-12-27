@@ -69,6 +69,8 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### 1.0 · 2026-12-27
 
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/-/tree/version-1.0)
+
 **English**
 - First version: opening screen with 13 neighbourhoods; Neot Shikma open in 3D.
 - Eight ways to explore: street cat, dog, hooded crow, fruit bat, cockroach, human, drone and from above.
