@@ -30,7 +30,7 @@ export async function start(step, at, toast) {
   roads = rd.map(([c, n, e, v]) => { const p = []; for (let i = 0; i < v.length; i += 2) p.push([v[i] / 10, v[i + 1] / 10]); return { c, n, e, p }; });
   const P = Object.fromEntries(pr); mapData.layers = city.buildGround(gr); step(.52, t.building(bs.length.toLocaleString())); await breathe();
   refs = city.buildBuildings(bs); tallest = refs.tallest; step(.68, t.building(bs.length.toLocaleString())); await breathe();
-  city.buildPaint(roads, P.cross); city.buildPitches(pi); city.buildProps(P, mapData.layers); city.buildSigns(P.names); step(.78, t.almost); await breathe();
+  city.buildPaint(roads, P.cross, P.bays); city.buildPitches(pi); city.buildProps(P, mapData.layers); city.buildSigns(P.names); step(.78, t.almost); await breathe();
   await surf; Object.assign(refs, await life.buildTrees(tr)); step(.86, t.almost); await breathe();
   life.buildGrass(mapData.layers, city.B); life.buildCars(roads, P.stalls); await folk; life.buildPeople(); step(.93, t.almost); await breathe();
   const st = city.places.stadium, B0 = life.BIG;
@@ -118,7 +118,7 @@ function render(dt) {
   aim(); if (blend > 0) { blend = Math.max(0, blend - dt / 1.6); const k = 1 - Math.exp(-dt * lerp(16, 3, blend)); cp.lerp(tp, k); cq.slerp(tq, k); if (blend == 0 && cp.distanceTo(tp) > .5) blend = .05; } else { cp.lerp(tp, S.mode == 'top' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 26)); cq.slerp(tq, 1 - Math.exp(-dt * 26)); }
   camera.position.copy(cp); camera.quaternion.copy(cq); const h = cp.y; const near = S.mode == 'roach' && !blend ? .008 : S.mode == 'top' ? clamp(h * .06, .2, 30) : blend ? .2 : .06, fov = S.photo ? S.fov : S.mode == 'top' ? (innerWidth < innerHeight ? 50 : 40) : innerWidth < innerHeight ? 68 : 58;
   if (Math.abs(camera.near - near) > near * .1 || Math.abs(camera.fov - fov) > .05) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); }
-  U.uCam.value.copy(cp); life.updateTrees(cp); life.updateGrass(cp, Q.gr);
+  U.uCam.value.copy(cp); life.updateTrees(cp); life.updateParked(cp); life.updateGrass(cp, Q.gr);
   if (creature) { creature.g.visible = !S.first && !(blend > .75); creature.g.position.copy(S.pos); if (S.mode == 'drone') creature.g.position.y += Math.sin(U.uTime.value * 1.7) * .03; creature.g.rotation.set(0, S.head + Math.PI, 0, 'YXZ'); if (S.fly) { creature.g.rotation.z = clamp(-(S.st.turn || 0) * .8, -.6, .6); creature.g.rotation.x = S.mode == 'drone' ? Math.min(.35, S.st.speed * .35) : -clamp(S.vel.y * .06, -.4, .4); } if (S.st.climb && creature.b) { creature.g.position.x += S.st.cn.x * .05; creature.g.position.z += S.st.cn.z * .05; } life.pose(S.mode, creature, S.st, dt); }
   { const f = FOOT[S.mode], g = f && !S.first && creature ? city.groundAt(S.pos.x, S.pos.z, S.pos.y + .1) : 0, up = S.pos.y - g; under.visible = !!f && !S.first && !S.st.climb && up < 3 && blend < .75; if (under.visible) { under.position.set(S.pos.x, g + (S.mode == 'roach' ? .002 : .012), S.pos.z); under.rotation.y = S.head; under.scale.set(f[0] * (1 + up), 1, f[1] * (1 + up)); under.material.uniforms.uK.value = .62 * Math.max(0, 1 - up / 3); } }
   // shadows follow the spot being looked at

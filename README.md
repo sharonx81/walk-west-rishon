@@ -1,6 +1,6 @@
 # לטייל בראשון מערב · Walk West Rishon
 
-**Current version / גרסה נוכחית: 1.3**
+**Current version / גרסה נוכחית: 1.4**
 
 [English](#english) · [עברית](#hebrew) · [Changelog / יומן שינויים](#changelog)
 
@@ -71,6 +71,24 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 <a id="changelog"></a>
 ## Changelog · יומן שינויים
+
+### 1.4 · 2026-12-27
+
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/walk-west-rishon/tree/version-1.4)
+
+**English**
+- Residents' car parks between the buildings, with asphalt, painted bays and cars, where there used to be lawns. OpenStreetMap has no area for these car parks, so they are worked out from the service roads: an estimate.
+- Lighter drawing of distant cars, so there is less to draw.
+- Blue opening screen background.
+
+<div dir="rtl">
+
+**עברית**
+- חניות דיירים בין הבניינים, עם אספלט, סימון ומכוניות, במקום שבו היו מדשאות. ב־OpenStreetMap אין שטח מסומן לחניות האלה, ולכן הן הוסקו מכבישי הגישה: זו הערכה.
+- ציור פשוט יותר של מכוניות רחוקות, כדי להקל על המכשיר.
+- רקע כחול במסך הפתיחה.
+
+</div>
 
 ### 1.3 · 2026-12-27
 

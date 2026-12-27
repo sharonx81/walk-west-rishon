@@ -32,3 +32,10 @@ for j,t in enumerate(G):
     if d<4:continue
     small+=1;out.append([t[0],t[1],t[2],min(t[3],78 if t[2]!=1 else 90)])
 json.dump(out+rest,open(D+'trees.json','w'),separators=(',',':'));print('moved',mv,'added',add,'small kept',small,'was',len(G),'now',len(out))
+
+# a parked car never stands on a tree
+pr=json.load(open(D+'props.json'));tk=cKDTree(np.array([[o[0]/10,o[1]/10] for o in out]))
+for r in pr:
+    if r[0]=='stalls':
+        n=len(r[1]);r[1]=[s for s in r[1] if tk.query(s[:2])[0]>1.5];print('stalls',n,len(r[1]))
+open(D+'props.json','w').write('[\n'+',\n'.join(json.dumps(r,ensure_ascii=False,separators=(',',':')) for r in pr)+'\n]')

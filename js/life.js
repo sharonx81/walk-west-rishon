@@ -82,13 +82,13 @@ export function updateTrees(c) {
 
 // ---------- cars
 // A car body is one smooth skin: cross sections along the length, then every face is sorted into paint, glass or trim.
-function carGeo(van) {
+function carGeo(van, lo) {
   const K = new Kit(), path = (l, x) => { for (let i = 1; i < l.length; i++) if (x <= l[i][0]) { const [a, b] = [l[i - 1], l[i]], t = (x - a[0]) / (b[0] - a[0]); return a[1] + (b[1] - a[1]) * t; } return l.at(-1)[1]; };
   const W = van ? .92 : .89, wx = van ? 1.36 : 1.31, R = van ? .35 : .33;
   const top = van ? [[-2.18, .95], [-2.12, 1.1], [-1.86, 1.62], [-1.6, 1.7], [-.6, 1.75], [.25, 1.73], [.5, 1.68], [1.12, 1.14], [1.7, 1.05], [2.08, .92], [2.18, .72]] : [[-2.12, .82], [-2.04, .95], [-1.86, 1.0], [-1.62, 1.03], [-.98, 1.38], [-.6, 1.44], [0, 1.45], [.3, 1.41], [1.02, .98], [1.6, .9], [2.0, .79], [2.12, .62]];
   const belt = x => (van ? path([[-2.18, .93], [-2.1, 1.06], [1.1, 1.04], [1.7, .99], [2.08, .87], [2.18, .7]], x) : path([[-2.12, .8], [-2.04, .92], [-1.6, .95], [1.0, .9], [1.6, .85], [2.0, .75], [2.12, .6]], x));
-  const wide = x => W * (1 - .17 * Math.pow(Math.max(0, Math.abs(x) - 1.45) / .72, 2.4)), low = x => { const d = Math.abs(Math.abs(x) - wx), r = R + .065; return d < r ? Math.max(.24, R + Math.sqrt(r * r - d * d)) : Math.abs(x) > 1.95 ? .3 : .24; };
-  const xs = []; const L0 = van ? 2.18 : 2.12; for (let i = 0; i <= 30; i++) xs.push(-L0 + i / 30 * L0 * 2); for (const q of [-1, 1]) for (const d of [-.398, -.36, -.3, -.2, .2, .3, .36, .398]) xs.push(q * wx + d * (R + .065) / .4); xs.sort((a, b) => a - b);
+  const wide = x => W * (1 - .17 * Math.pow(Math.max(0, Math.abs(x) - 1.45) / .72, 2.4)), low = x => { const d = Math.abs(Math.abs(x) - wx), r = R + .065; if (lo) return .3; return d < r ? Math.max(.24, R + Math.sqrt(r * r - d * d)) : Math.abs(x) > 1.95 ? .3 : .24; };
+  const xs = []; const L0 = van ? 2.18 : 2.12; if (lo) xs.push(...(van ? [-2.18, -2.1, -1.86, -1.0, .25, .5, 1.12, 1.75, 2.18] : [-2.12, -2.02, -1.62, -.98, -.35, .3, 1.02, 1.7, 2.12])); else for (let i = 0; i <= 30; i++) xs.push(-L0 + i / 30 * L0 * 2); if (!lo) for (const q of [-1, 1]) for (const d of [-.398, -.36, -.3, -.2, .2, .3, .36, .398]) xs.push(q * wx + d * (R + .065) / .4); xs.sort((a, b) => a - b);
   const sec = x => { const w = wide(x), b = belt(x), h = Math.max(0, path(top, x) - b), l = low(x), P = [[.88, l], [.965, Math.max(.36, l + .01)], [1, Math.max(b * .66, l + .02)], [.985, Math.max(b - .09, l + .03)], [.945, b], [.945 - .02 * Math.min(1, h * 5), b + .012], [.85, b + h * .5], [.755, b + h * .86], [.69, b + h * .96], [.45, b + h + .012], [0, b + h + .022]].map(([z, y]) => [z * w, y]); return [...P.map(([z, y]) => [z, y]), ...P.slice(0, -1).reverse().map(([z, y]) => [-z, y])]; };
   const S = xs.map(sec), m = S[0].length, V = [], I = [[], [], []]; xs.forEach((x, i) => S[i].forEach(([z, y]) => V.push(x, y, z)));
   const pillars = van ? [.1, -.85] : [-.28];
@@ -100,15 +100,20 @@ function carGeo(van) {
   for (const e of [0, xs.length - 1]) { const c = V.length / 3; V.push(xs[e] + (e ? .035 : -.035), van ? .66 : .56, 0); for (let q = 0; q < m - 1; q++) { const a = e * m + q; e ? I[0].push(a, c, a + 1) : I[0].push(a, a + 1, c); } }
   const all = new T.BufferGeometry(); all.setAttribute('position', new T.Float32BufferAttribute(V, 3)); all.setIndex(I.flat()); all.computeVertexNormals();
   I.forEach((ix, k) => { const g = new T.BufferGeometry(); g.setAttribute('position', all.attributes.position); g.setAttribute('normal', all.attributes.normal); g.setIndex(ix); K.add(g.toNonIndexed(), [0xffffff, 0x10161a, 0x1a1c1e][k], 0, 0, 0, 0, 0, 0, [1, 4, 0][k]); });
-  K.box(L0 * 1.86, .42, W * 1.42, 0x08090a, 0, .47, 0); for (const x of [-wx, wx]) K.cyl(R + .06, R + .06, W * 1.74, 20, 0x050606, x, R + .062, 0, Math.PI / 2);
-  for (const x of [-wx, wx]) for (const z of [-1, 1]) { const Z = z * (W - .115); K.cyl(R, R, .21, 22, 0x17181a, x, R, Z, Math.PI / 2).cyl(R * .68, R * .68, .222, 18, 0x3a3d40, x, R, Z, Math.PI / 2); for (let i = 0; i < 5; i++) K.box(.055, R * 1.26, .235, 0xb4b8bb, x, R, Z, 0, 0, i * Math.PI / 5); K.cyl(.05, .05, .24, 10, 0xc8cccf, x, R, Z, Math.PI / 2); }
+  K.box(L0 * 1.86, .42, W * 1.42, 0x08090a, 0, .47, 0); if (!lo) for (const x of [-wx, wx]) K.cyl(R + .06, R + .06, W * 1.74, 20, 0x050606, x, R + .062, 0, Math.PI / 2); if (lo) { for (const x of [-wx, wx]) for (const z of [-1, 1]) K.cyl(R, R, .06, 9, 0x17181a, x, R, z * W, Math.PI / 2).cyl(R * .66, R * .66, .08, 7, 0x9a9ea1, x, R, z * W, Math.PI / 2); }
+  if (!lo) for (const x of [-wx, wx]) for (const z of [-1, 1]) { const Z = z * (W - .115); K.cyl(R, R, .21, 22, 0x17181a, x, R, Z, Math.PI / 2).cyl(R * .68, R * .68, .222, 18, 0x3a3d40, x, R, Z, Math.PI / 2); for (let i = 0; i < 5; i++) K.box(.055, R * 1.26, .235, 0xb4b8bb, x, R, Z, 0, 0, i * Math.PI / 5); K.cyl(.05, .05, .24, 10, 0xc8cccf, x, R, Z, Math.PI / 2); }
   const fy = van ? .8 : .68, ry = van ? .92 : .8; for (const z of [-1, 1]) { K.box(.16, .1, .34, 0xf2f4f2, L0 - .085, fy, z * W * .62, 0, z * .34, 0, 2).box(.12, van ? .26 : .13, .3, 0xa01010, -L0 + .055, ry, z * W * .66, 0, -z * .34, 0, 3); K.box(.17, .11, .15, 0xffffff, van ? .72 : .58, van ? 1.13 : 1.0, z * (W + .05), 0, 0, 0, 1); }
   K.box(.05, .15, W * 1.15, 0x111315, L0 + .01, .42, 0).box(.05, .1, W * 1.2, 0x15171a, -L0 - .01, .38, 0).box(.03, .11, .5, 0xf3d64a, -L0 - .035, van ? .7 : .6, 0).box(.03, .11, .5, 0xf3d64a, L0 + .045, .47, 0); return K.done();
 }
 const CC = [0xf2f2f0, 0xf2f2f0, 0xe6e6e4, 0xbfc3c6, 0x9aa0a5, 0x5a6066, 0x24272b, 0x24272b, 0x9b1f22, 0x274a7a, 0xc9c0ae, 0x3f5b4a];
 const carMat = moving => mat({ vertexColors: false, shadowSide: T.DoubleSide }, { key: 'car' + moving, vh: 'attribute vec3 color2;attribute float aBody;varying vec3 vC2,vOP,vNl;varying float vBd;', vert: 'vC2=color2;vBd=aBody;vOP=position;vNl=mat3(instanceMatrix)*normal;', fh: 'varying vec3 vC2,vOP,vNl;varying float vBd;vec3 cR;', color: `{float b=step(.5,vBd)*step(vBd,1.5);diffuseColor.rgb=mix(vC2,diffuseColor.rgb,b);vec3 v=normalize(vFP-cameraPosition),N=normalize(vNl);if(dot(N,v)>0.)N=-N;if(b>.5&&vOP.y<.98){float ln=min(min(abs(vOP.x-.62),abs(vOP.x+.32)),abs(vOP.x+1.02+.5*max(0.,.75-vOP.y)));diffuseColor.rgb*=1.-.6*(1.-smoothstep(.004,.009+fwidth(vOP.x),ln))*step(.3,vOP.y)*step(.6,abs(N.x)<.6?1.:0.);}vec3 r=reflect(v,N);r.y=abs(r.y);float dk=step(3.5,vBd);float f=.05+.55*pow(1.-abs(dot(v,N)),3.);cR=pow(skyAt(r),vec3(2.2))*f*max(b,dk*.75)*smoothstep(-.35,.1,N.y);}`, emi: `totalEmissiveRadiance+=cR;${moving ? 'if(vBd>1.5&&vBd<3.5)totalEmissiveRadiance+=(vBd<2.5?vec3(4.,3.7,3.):vec3(2.5,.1,.05))*max(uNight,uWet*.4);' : ''}` });
-const carG = v => { const g = carGeo(v); g.setAttribute('color2', g.attributes.color); g.deleteAttribute('color'); return g; };
+// from high above a car is a few painted boxes
+function carBox(van) { const K = new Kit(), h = van ? 1.72 : 1.42, b = van ? 1.05 : .92; K.box(van ? 4.3 : 4.2, b - .3, 1.72, 0xffffff, 0, (b + .3) / 2, 0, 0, 0, 0, 1); K.box(van ? 3.2 : 2.35, h - b - .05, 1.42, 0x10161a, van ? -.45 : -.3, (h + b) / 2 - .02, 0, 0, 0, 0, 4); K.box(van ? 2.7 : 1.5, .05, 1.3, 0xffffff, van ? -.6 : -.35, h - .02, 0, 0, 0, 0, 1); return K.done(); }
+const carG = (v, lo) => { const g = lo == 2 ? carBox(v) : carGeo(v, lo); g.setAttribute('color2', g.attributes.color); g.deleteAttribute('color'); return g; };
 const paths = []; const ends = new Map(); const key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+const blocks = [];
+/** Parked cars get simpler with distance */
+export function updateParked(p) { const d = c => Math.hypot(c[0] - p.x, c[1] - p.z, p.y); for (const b of blocks) { const f = d(b.c) > 420; b.far.visible = f; for (const q of b.cells) { const n = !f && d(q.c) < 95; q.near.visible = n; q.mid.visible = !f && !n; } } }
 const traffic = { n: 0, cars: [], people: [] };
 export function buildCars(roads, stalls) {
   const parked = [[], []];
@@ -119,7 +124,9 @@ export function buildCars(roads, stalls) {
     if (r.c < 8) { paths.push(r); for (const e of [0, 1]) { const k = key(r.p[e ? r.p.length - 1 : 0]); ends.has(k) || ends.set(k, []); ends.get(k).push([r, e]); } }
     if (r.c >= 4 && r.c <= 7) for (const s of [-1, 1]) for (let d = 9; d < len - 9; d += 5.9) { if (rnd(d + r.p[0][0], s + r.p[0][1]) > (r.c == 4 ? .3 : .62)) continue; const [x, z, a] = along(r, d), o = r.w / 2 - 1.05, X = x - Math.sin(a) * o * s, Z = z + Math.cos(a) * o * s; const van = rnd(X, Z) > .84, j = rnd(Z, X); const ry = -a + (s > 0 ? 0 : Math.PI) + (j - .5) * .05; parked[+van].push({ x: X, z: Z, ry, c: CC[rnd(X * 3, Z) * CC.length | 0] }); addObst(X, Z, 2.1, .85, ry, van ? 1.9 : 1.42); }
   }
-  const gs = [carG(0), carG(1)], pm = carMat(0); const g = new T.Group(); g.add(cells(gs[0], pm, parked[0], 240), cells(gs[1], pm, parked[1], 240)); scene.add(g);
+  const gs = [carG(0), carG(1)], pm = carMat(0); const g = new T.Group(), los = [carG(0, 1), carG(1, 1)], box = [carG(0, 2), carG(1, 2)]; scene.add(g);
+  const split = (l, size) => { const m = new Map(); l.forEach((o, i) => { const k = Math.floor(o.x / size) + ',' + Math.floor(o.z / size); m.has(k) || m.set(k, []); m.get(k).push(o); }); return [...m.entries()].map(([k, l]) => [k.split(',').map(q => (+q + .5) * size), l]); };
+  for (const v of [0, 1]) for (const [c, l] of split(parked[v], 300)) { const b = { c, far: inst(box[v], pm, l), cells: split(l, 100).map(([c, l]) => ({ c, mid: inst(los[v], pm, l), near: inst(gs[v], pm, l) })) }; g.add(b.far, ...b.cells.flatMap(q => [q.mid, q.near])); blocks.push(b); }
   const main = paths.filter(r => r.c <= 5 && r.len > 25); for (let i = 0; i < 90; i++) { const r = main[rnd(i, 5) * main.length | 0]; traffic.cars.push({ r, d: rnd(i, 6) * r.len, s: rnd(i, 7) > .5 || r.c <= 3 ? 1 : -1, v: 0, c: CC[rnd(i, 8) * CC.length | 0], van: i % 7 == 0 }); }
   traffic.cm = [0, 1].map(k => { const m = inst(gs[k], carMat(1), traffic.cars.filter(c => +c.van == k).map(c => ({ x: 0, z: 0, c: c.c }))); m.frustumCulled = false; scene.add(m); return m; });
   return { parked: g };

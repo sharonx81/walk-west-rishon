@@ -230,10 +230,11 @@ export function buildGround(rows) {
 }
 // ---------- road paint
 const paint = mat({ depthTest: false, depthWrite: false, color: 0xd9d8d2 }, { key: 'paint', color: 'diffuseColor.rgb*=.72+.45*texture2D(uN,vFP.xz*.5).g;diffuseColor.rgb*=1.-uWet*.3;' });
-export function buildPaint(roads, cross) {
+export function buildPaint(roads, cross, bays) {
   const V = [], I = [], quad = (x, z, dx, dz, l, w) => { const i = V.length / 2, a = dx * l / 2, b = dz * l / 2, c = -dz * w / 2, d = dx * w / 2; V.push(x - a - c, z - b - d, x + a - c, z + b - d, x + a + c, z + b + d, x - a + c, z - b + d); I.push(i, i + 1, i + 2, i, i + 2, i + 3); };
   for (const r of roads) if (r.c <= 5) { let acc = 2; for (let i = 0; i < r.p.length - 1; i++) { const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L; while (acc < L) { const x = ax + dx * acc, z = az + dz * acc; if (Math.abs(x) < CORE && Math.abs(z) < CORE) quad(x, z, dx, dz, r.c <= 3 ? 3 : 2, .13); acc += r.c <= 3 ? 7 : 5; } acc -= L; } }
   for (const [x, z, a, w] of cross) { const dx = Math.cos(a), dz = Math.sin(a); for (let k = -w / 2 + .5; k < w / 2 - .1; k += 1) quad(x - dz * k, z + dx * k, dx, dz, 3, .5); }
+  for (const [x, z, a] of bays || []) quad(x, z, Math.cos(a), Math.sin(a), 4.8, .1);
   flat(V, I, paint, -68);
 }
 // ---------- sports pitches

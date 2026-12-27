@@ -107,6 +107,10 @@ park=lu({'park','garden','grass','green','recreation_ground','dog_park','village
 school=lu({'school','kindergarten','college'}).difference(asp)
 play=lu({'playground'}); plaza=lu({'pedestrian'})
 parking=unary_union([P(r['geometry']) for r in rd('infrastructure') if r['class']=='parking' and P(r['geometry']).geom_type!='Point']).intersection(big)
+# Residents' lots that OpenStreetMap has no area for, worked out from loops of service roads (infer_parking.py): an estimate
+INF=[(Polygon(q['ring'],q['holes']).buffer(0),q['confidence']) for q in json.load(open('parking_inferred.json'))]
+lots=unary_union([g for g,_ in INF]).intersection(big).difference(bunion.buffer(.8))
+parking=unary_union([parking,lots]).buffer(.6).buffer(-.6); walk=walk.difference(lots); foot=foot.difference(unary_union([g for g,c in INF if c=='loop']))
 curb=asp.buffer(.22).difference(asp).difference(parking.buffer(.5)).intersection(big)
 wpark=lu({'park','garden','cemetery','grass','zoo','golf_course','farmland'},wide).difference(big)
 res=unary_union([b[0].buffer(26) for b in B]).buffer(-14).intersection(wide)          # built-up ground
@@ -136,7 +140,7 @@ for g,c,n,cm in segs:
         en=(dict(cm).get('en') if cm else '') or ''
         pts=[int(round(v*10)) for xy in g.simplify(.3).coords for v in xy]
         rows.append([list(W).index(c),n,en,pts])
-stalls=[];socc=[]
+stalls=[];socc=[];edge=[]
 pk=parking.difference(asp).difference(bunion.buffer(.5)).intersection(core)
 for p in polys(pk):
     if p.area<60: continue
@@ -151,9 +155,26 @@ for p in polys(pk):
                 for s in(1,-1):
                     x,y=mx-uy*s*2.5,my+ux*s*2.5
                     if asp.distance(Point(mx,my))<.6 and p.contains(Point(x,y)) and p.contains(Point(x-uy*s*1.9,y+ux*s*1.9)) and all(math.hypot(x-a,y-b)>2.4 for a,b in socc[-400:]):
-                        socc.append((x,y))
+                        socc.append((x,y)); edge.append((x,y,ux,uy))
                         if random.random()<.6: stalls.append([round(x,1),round(y,1),round(math.atan2(ux*s,-uy*s),2)])
                 d+=2.6
+# painted bays, and rows of cars across the middle of the big lots
+rng=random.Random(11); marks={}; isl=[]
+def bay(x,y,ux,uy):   # u: along the row, v: into the bay
+    for s in(-1.3,1.3):
+        a,b=x+ux*s,y+uy*s
+        if parking.contains(Point(a,b)) and not asp.contains(Point(a,b)): marks[(round(a/.8),round(b/.8))]=[round(a,1),round(b,1),round(math.atan2(ux,-uy),2)]
+for g in polys(lots.intersection(core).difference(asp).buffer(-10.5)):
+    if g.area<30: continue
+    q=list(g.minimum_rotated_rectangle.exterior.coords); e=max(((q[i],q[i+1]) for i in range(4)),key=lambda e:math.dist(*e)); L=math.dist(*e); ux,uy=(e[1][0]-e[0][0])/L,(e[1][1]-e[0][1])/L; vx,vy=-uy,ux; c=g.centroid; w=g.area/L
+    for row in range(-3,4):
+        for half in(-1,1):
+            for k in range(-int(L/2.6),int(L/2.6)+1):
+                o=row*16.5+half*2.5; x,y=c.x+ux*k*2.6+vx*o,c.y+uy*k*2.6+vy*o
+                if not g.buffer(1.5).contains(Point(x,y)): continue
+                if k%9==4: isl.append((x-vx*half*1.2,y-vy*half*1.2,half)); continue
+                socc.append((x,y)); bay(x,y,ux,uy)
+                if rng.random()<.72: stalls.append([round(x,1),round(y,1),round(math.atan2(vy,vx)+(0 if rng.random()<.5 else math.pi),2)])
 print('stalls',len(stalls))
 # ---------- crossings: nearest road direction
 cars=[(g,c) for g,c,_,_ in segs if c in car and c!='service' and g.intersects(big)]; CT=STRtree([g for g,_ in cars])
@@ -200,6 +221,8 @@ for p in polys(park):
     for _ in range(int(p.area/62)):
         x0,y0,x1,y1=p.bounds;x,y=random.uniform(x0,x1),random.uniform(y0,y1)
         if p.contains(Point(x,y)): addT(x,y,random.choice([0,0,0,2,3,1,4]),random.uniform(.8,1.5),4.5)
+for x,y,h in isl:
+    if h>0: addT(x,y,rng.choice([0,0,3,2]),rng.uniform(.6,.85),4)
 yard=core.difference(unary_union([asp,walk,park,parking])); py=prep(yard)
 for _ in range(16000):
     x,y=random.uniform(-R,R),random.uniform(-R,R)
@@ -218,5 +241,7 @@ for g in wr:
 print('trees',len(T),'far',len(WT),'lamps',len(lamps),'cross',len(cross),'roads',len(rows),'pitches',len(pit))
 def dump(n,rows):
     s='[\n'+',\n'.join(json.dumps(r,ensure_ascii=False,separators=(',',':')) for r in rows)+'\n]'; open(f'../data/{n}.json','w').write(s); print(n,len(s)//1024,'KB')
+for q in edge: bay(*q)
+print('bay lines',len(marks),'islands',len(isl))
 dump('buildings',recs); dump('ground',[[k,*v] for k,v in ground.items()]); dump('roads',rows); dump('pitches',pit); dump('trees',T+[[0,0,-1,0]]+WT)
-dump('props',[['cross',cross],['stalls',stalls],['lamps',lamps],*[[k,v] for k,v in pts.items()],['names',names]])
+dump('props',[['cross',cross],['stalls',stalls],['bays',list(marks.values())],['lamps',lamps],*[[k,v] for k,v in pts.items()],['names',names]])
