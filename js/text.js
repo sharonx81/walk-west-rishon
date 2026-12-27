@@ -1,4 +1,4 @@
-export const VERSION = '1.2';
+export const VERSION = '1.3';
 // Every word on screen, in Hebrew and English.
 export const HOODS = [
   ['neot-shikma', 'נאות שקמה', 'Neot Shikma', 1], ['neve-dekalim', 'נווה דקלים', 'Neve Dekalim'], ['neve-yam', 'נווה ים', 'Neve Yam'], ['neve-hof', 'נווה חוף', 'Neve Hof'], ['shaar-hayam', 'שער הים', "Sha'ar HaYam"], ['elef', 'מתחם האלף', 'HaElef Quarter'],

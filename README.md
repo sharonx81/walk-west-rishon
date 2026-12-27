@@ -1,10 +1,14 @@
 # לטייל בראשון מערב · Walk West Rishon
 
-**Current version / גרסה נוכחית: 1.2**
+**Current version / גרסה נוכחית: 1.3**
 
 [English](#english) · [עברית](#hebrew) · [Changelog / יומן שינויים](#changelog)
 
 ![Neot Shikma in the app](img/neot-shikma.jpg)
+
+> This is not an official app of the Municipality of Rishon LeZion.
+>
+> אפליקציה זו אינה אפליקציה רשמית של עיריית ראשון לציון.
 
 <a id="english"></a>
 ## English
@@ -67,6 +71,22 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 <a id="changelog"></a>
 ## Changelog · יומן שינויים
+
+### 1.3 · 2026-12-27
+
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/walk-west-rishon/tree/version-1.3)
+
+**English**
+- A note at the top of the opening screen, next to the emblem: this is not an official app of the Municipality of Rishon LeZion.
+- Red opening screen background.
+
+<div dir="rtl">
+
+**עברית**
+- הבהרה בראש מסך הפתיחה, ליד הסמל: אפליקציה זו אינה אפליקציה רשמית של עיריית ראשון לציון.
+- רקע אדום במסך הפתיחה.
+
+</div>
 
 ### 1.2 · 2026-12-27
 
