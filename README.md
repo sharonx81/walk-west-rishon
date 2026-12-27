@@ -70,7 +70,7 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### 1.2 · 2026-12-27
 
-[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/-/tree/version-1.2)
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/walk-west-rishon/tree/version-1.2)
 
 **English**
 - The Rishon LeZion city emblem at the top of the opening screen.
@@ -84,7 +84,7 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### 1.1 · 2026-12-27
 
-[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/-/tree/version-1.1)
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/walk-west-rishon/tree/version-1.1)
 
 **English**
 - New graphics: walls, roads, paving and grass from photographed surfaces, windows with depth and rooms behind them, balconies with plants and laundry, new sky and light.
@@ -112,7 +112,7 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### 1.0 · 2026-12-27
 
-[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/-/tree/version-1.0)
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/walk-west-rishon/tree/version-1.0)
 
 **English**
 - First version: opening screen with 13 neighbourhoods; Neot Shikma open in 3D.
