@@ -1,6 +1,6 @@
 # לטייל בראשון מערב · Walk West Rishon
 
-**Current version / גרסה נוכחית: 1.1**
+**Current version / גרסה נוכחית: 1.2**
 
 [English](#english) · [עברית](#hebrew) · [Changelog / יומן שינויים](#changelog)
 
@@ -40,7 +40,7 @@ Then open `http://localhost:8000`.
 
 ### Credits
 
-Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/copyright)), via Overture Maps. Tree heights: Meta and World Resources Institute canopy height map. Surfaces and leaves: [Poly Haven](https://polyhaven.com) (CC0). Human body: [MakeHuman](http://www.makehumancommunity.org) (CC0). three.js (MIT). Fonts: Assistant and Suez One (OFL).
+Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/copyright)), via Overture Maps. Tree heights: Meta and World Resources Institute canopy height map. Surfaces and leaves: [Poly Haven](https://polyhaven.com) (CC0). Human body: [MakeHuman](http://www.makehumancommunity.org) (CC0). City emblem: Municipality of Rishon LeZion. three.js (MIT). Fonts: Assistant and Suez One (OFL).
 
 <a id="hebrew"></a>
 <div dir="rtl">
@@ -61,12 +61,26 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### קרדיטים
 
-נתוני מפה: תורמי OpenStreetMap ‏(ODbL), דרך Overture Maps. גובה עצים: מפת גובה הצמרות של Meta ו־World Resources Institute. חומרים ועלים: Poly Haven ‏(CC0). גוף האדם: MakeHuman ‏(CC0). ‏three.js ‏(MIT). גופנים: Assistant ו־Suez One ‏(OFL).
+נתוני מפה: תורמי OpenStreetMap ‏(ODbL), דרך Overture Maps. גובה עצים: מפת גובה הצמרות של Meta ו־World Resources Institute. חומרים ועלים: Poly Haven ‏(CC0). גוף האדם: MakeHuman ‏(CC0). סמל העיר: עיריית ראשון לציון. ‏three.js ‏(MIT). גופנים: Assistant ו־Suez One ‏(OFL).
 
 </div>
 
 <a id="changelog"></a>
 ## Changelog · יומן שינויים
+
+### 1.2 · 2026-12-27
+
+[Code of this version · הקוד של הגרסה](https://github.com/sharonx81/-/tree/version-1.2)
+
+**English**
+- The Rishon LeZion city emblem at the top of the opening screen.
+
+<div dir="rtl">
+
+**עברית**
+- סמל העיר ראשון לציון בראש מסך הפתיחה.
+
+</div>
 
 ### 1.1 · 2026-12-27
 
