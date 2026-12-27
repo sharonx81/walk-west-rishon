@@ -24,6 +24,21 @@ function noiseTexture(n = 256) {
   const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
+// Photographed surfaces (Poly Haven, CC0): plaster, stone cladding, concrete, asphalt, paving, grass, sand, tiles.
+export const TX = { stucco: 0, plaster: 1, worn: 2, stone: 3, concrete: 4, asphalt: 5, tar: 6, slab: 7, granite: 8, grass: 9, thin: 10, sand: 11, gravel: 12, bitumen: 13, tile: 14, dirt: 15 };
+const one = (d, c) => { const t = new T.DataArrayTexture(new Uint8Array(d.length * 4 * 16).map((_, i) => d[i % 4]), 1, 1, 16); t.needsUpdate = true; if (c) t.colorSpace = T.SRGBColorSpace; return t; };
+const uC = { value: one([188, 188, 188, 255], 1) }, uB = { value: one([128, 128, 255, 255]) }, uM = { value: Array.from({ length: 16 }, () => new T.Vector3(.5, .5, .5)) };
+export async function loadSurfaces(size, tick) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d', { willReadFrequently: true }), C = new Uint8Array(size * size * 4 * 16), B = new Uint8Array(size * size * 4 * 16);
+  const get = async n => { for (let i = 0; ; i++) try { const r = await fetch(`tex/${n}.webp`); if (!r.ok) throw Error(n); return await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }); } catch (e) { if (i > 1) throw e; } };
+  await Promise.all(Array.from({ length: 32 }, async (_, i) => { const k = i >> 1, b = await get((i & 1 ? 'n' : 'c') + k); g.drawImage(b, 0, 0, size, size); const d = g.getImageData(0, 0, size, size).data; (i & 1 ? B : C).set(d, k * size * size * 4); b.close(); if (!(i & 1)) { const m = [0, 0, 0]; for (let q = 0; q < d.length; q += 52) for (let a = 0; a < 3; a++) m[a] += Math.pow(d[q + a] / 255, 2.2); uM.value[k].set(...m.map(v => v / (d.length / 52))); } }));
+  for (const [u, d, s] of [[uC, C, 1], [uB, B, 0]]) { const t = new T.DataArrayTexture(d, size, size, 16); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (s) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; }; u.value.dispose(); u.value = t; }
+  tick?.();
+}
+// tx: surface colour around 1, so the tint stays in our hands. bump: slope of the surface (x right, y up)
+const SURF = `uniform mediump sampler2DArray uC,uB;uniform vec3 uM[16];vec3 gWN=vec3(0.);
+vec3 tx(vec2 p,int l){return texture(uC,vec3(p,float(l))).rgb/uM[l];}
+vec2 bump(vec2 p,int l){return texture(uB,vec3(p,float(l))).xy*2.-1.;}`;
 const v3 = () => ({ value: new T.Vector3() });
 export const U = {
   uN: { value: null }, uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uSunD: v3(), uMoon: { value: 0 },
@@ -47,21 +62,22 @@ T.ShaderChunk.fog_fragment = `{vec3 r_=vFP-cameraPosition;float l_=length(r_);fl
 export function mat(o = {}, s = {}) {
   const m = new T.MeshLambertMaterial(o);
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, s.uniforms || {});
+    Object.assign(sh.uniforms, U, s.surf ? { uC, uB, uM } : {}, s.uniforms || {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime,uNear,uWind;uniform vec3 uCam;' + (s.vh || ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (s.vert || ''));
     if (s.nrm) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + s.nrm);
-    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n#include <fog_pars_fragment>\n' + (s.fh || ''));
+    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n#include <fog_pars_fragment>\n' + (s.surf ? SURF : '') + (s.fh || ''));
     const i = f.lastIndexOf('#include <fog_pars_fragment>'); f = f.slice(0, i) + f.slice(i + 28);
-    sh.fragmentShader = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + (s.color || '')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (s.emi || ''));
+    sh.fragmentShader = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + (s.color || '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (s.surf ? 'if(dot(gWN,gWN)>.01){vec3 q_=normalize(mat3(viewMatrix)*gWN);normal=q_;}' : '') + (s.bump || '')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (s.emi || ''));
   };
-  m.customProgramCacheKey = () => (s.key || '') + (s.color || '') + (s.vert || '') + (s.emi || '') + (s.fh || '');
+  m.customProgramCacheKey = () => (s.key || '') + (s.color || '') + (s.vert || '') + (s.emi || '') + (s.fh || '') + (s.bump || '') + !!s.surf;
   return m;
 }
 
+T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('color = AgXOutsetMatrix * color;', 'float lum_ = dot(color, vec3(.2126, .7152, .0722)); color = pow(max(color, 0.), vec3(1.14)); color = max(vec3(0.), mix(vec3(dot(color, vec3(.2126, .7152, .0722))), color, 1.22)); color = AgXOutsetMatrix * color;');
 export const canvas = document.getElementById('gl');
 export const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.toneMapping = T.AgXToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new T.Scene(); scene.fog = new T.Fog(0xffffff, 1, 2);
 export const camera = new T.PerspectiveCamera(50, 1, .5, 16000);
 U.uN.value = noiseTexture();
@@ -77,8 +93,8 @@ const sky = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.ShaderMaterial({
   void main(){vec3 d=normalize(vD);vec3 c=skyAt(d);float s=max(dot(d,uSunD),0.);
    float day=1.-uNight;
    c+=uGlow*(pow(s,900.)*3.+pow(s,60.)*.22)*day*(1.-uCloud*.95);
-   if(d.y>.015){vec2 p=d.xz/(d.y+.12);float n=cl(p),th=mix(.6,.32,uCloud);float a=smoothstep(th,th+.24,n)*smoothstep(.015,.16,d.y);
-     float lit=clamp(.62+(cl(p+uSunD.xz*.35)-n)*-2.2,0.,1.);
+   if(d.y>.015){vec2 p=d.xz/(d.y+.12);float n=cl(p)+(texture2D(uN,p*1.9+uTime*.0006).b-.5)*.07,th=mix(.615,.32,uCloud);float a=smoothstep(th,th+mix(.085,.24,uCloud),n)*smoothstep(.02,.13,d.y);
+     float lit=clamp(.74+(n-cl(p+normalize(uSunD.xz+.001)*.28))*3.2-smoothstep(th+.05,th+.3,n)*.3,0.,1.);
      vec3 cc=mix(mix(uZen,uHor,.45)*.82,mix(vec3(1.),uGlow,.35),lit*mix(1.,.45,uCloud));cc=mix(cc,uHor*.55,uNight);
      vec2 g=floor(d.xz/(d.y+.5)*170.);float st=step(.9965,h11(g))*h11(g+3.);c+=st*uNight*(1.-uCloud)*(1.-a)*.8;
      c=mix(c,cc,a*mix(.82,.95,uCloud));}
@@ -91,9 +107,9 @@ const K = [
   [-14, 0x070d1f, 0x141d36, 0x1c2747, 0x9fb4e8, .75, 0x4a5f92, 0x3a3340, 2.3, 1],
   [-5, 0x1f2f5c, 0x8a6070, 0xf08050, 0x9aa4d8, .5, 0x66709e, 0x3a3440, 1.9, .85],
   [1, 0x4a6fa6, 0xeaa87c, 0xff8c42, 0xff9a55, 1.5, 0x8d92b6, 0x5d4c48, 1.25, .3],
-  [9, 0x4f86c4, 0xe6cfae, 0xffd090, 0xffc98c, 3.1, 0xa9bfdf, 0x83705c, 1.35, 0],
-  [28, 0x3d80cb, 0xbcd6e8, 0xfff0cf, 0xfff0d8, 3.7, 0xb8d2f0, 0x9a8a74, 1.4, 0],
-  [80, 0x2f74c6, 0xb4d4ec, 0xffffff, 0xfff8ea, 3.9, 0xbcd6f4, 0xa09078, 1.45, 0]];
+  [9, 0x4f86c4, 0xe6cfae, 0xffd090, 0xffc98c, 3.1, 0xbccbe0, 0xa58d72, 1.35, 0],
+  [28, 0x3d80cb, 0xbcd6e8, 0xfff0cf, 0xfff0d8, 3.7, 0xd0ddee, 0xc0ab8c, 1.4, 0],
+  [80, 0x2f74c6, 0xb4d4ec, 0xffffff, 0xfff8ea, 3.9, 0xd4e0f0, 0xc4b294, 1.45, 0]];
 const cA = new T.Color(), cB = new T.Color();
 const mix = (i, j, t, k) => { cA.setHex(K[i][k]); cB.setHex(K[j][k]); return cA.lerp(cB, t); };
 const disp = (v, c) => { c = c.clone().convertLinearToSRGB(); v.set(c.r, c.g, c.b); };
@@ -116,8 +132,8 @@ export function updateEnv(dt) {
   U.uNight.value = env.night = lerp(K[i][9], K[j][9], t); U.uCloud.value = w.cloud; U.uWet.value = w.rain;
   U.uFogD.value = (6.2e-5 + w.dust * 4.2e-4 + w.cloud * 6e-5 + w.rain * 2.6e-4);
   sun.color.copy(mix(i, j, t, 4)); sun.intensity = lerp(K[i][5], K[j][5], t) * (1 - w.cloud * .82) * (1 - w.dust * .35);
-  hemi.color.copy(mix(i, j, t, 6)).lerp(tan, w.dust * .4); hemi.groundColor.copy(mix(i, j, t, 7)); hemi.intensity = lerp(K[i][8], K[j][8], t) * (1 + w.cloud * .35);
-  renderer.toneMappingExposure = expo = .92;
+  hemi.color.copy(mix(i, j, t, 6)).lerp(tan, w.dust * .4); hemi.groundColor.copy(mix(i, j, t, 7)); hemi.intensity = (1 + .42 * lum) * lerp(K[i][8], K[j][8], t) * (1 + w.cloud * .35);
+  renderer.toneMappingExposure = expo = 1.45;
 }
 /** Aim the shadow map at what the camera looks at. Returns true when the map was moved. */
 const sD = new T.Vector3(), last = { x: 1e9, z: 1e9, e: 0, h: -1 };

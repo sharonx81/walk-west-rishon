@@ -4,59 +4,79 @@ import { Kit, inst, cells } from './geo.js';
 export const CORE = 900, FLOOR = 3.05;
 export const B = [];                     // buildings: {p:[x,z..],h,type,x,z,house}
 const TYPE = ['apt', 'house', 'pub', 'mall', 'ind', 'hut', 'roof'];
-const WALL = [0xe9dfcb, 0xf0eadc, 0xe3d3b8, 0xf3efe6, 0xdcc9ab, 0xeadbc8, 0xe8d2bb, 0xd9cdb9, 0xf1e6cf, 0xe6d9cc];
+const WALL = [0xf0e9da, 0xf5f1e6, 0xebdfc9, 0xf7f4ee, 0xe6d8bf, 0xf1e7d9, 0xeedfcd, 0xe6ddcd, 0xf5eddc, 0xefe6dc];
 const IND = [0xb9bfc4, 0xd4d3cd, 0x9fa9b2, 0xe2ded4, 0xa9a294];
 
 // ---------- facades, drawn in the shader so every wall is sharp at any distance
 const wallMat = mat({ side: T.DoubleSide, vertexColors: true }, {
-  key: 'wall', vh: 'attribute vec4 aW;attribute vec3 aB;varying vec4 vW;flat varying vec3 vB;', vert: 'vW=aW;vB=aB;',
-  fh: `varying vec4 vW;flat varying vec3 vB;vec3 gEmi;
+  key: 'wall', surf: 1, vh: 'attribute vec4 aW;attribute vec3 aB;varying vec4 vW;flat varying vec3 vB;flat varying vec3 vWN;', vert: 'vW=aW;vB=aB;vWN=normal;',
+  fh: `varying vec4 vW;flat varying vec3 vB;flat varying vec3 vWN;vec3 gEmi;
   float bx(float a,float b,float x,float f){return smoothstep(a-f,a+f,x)*(1.-smoothstep(b-f,b+f,x));}
   void wall(inout vec3 c){
-   float u=vW.x,v=vW.y,len=vW.z,H=vW.w,seed=vB.x,ty=floor(vB.y+.5);float fu=max(fwidth(u),.004)*.7,fv=max(fwidth(v),.004)*.7;gEmi=vec3(0.);
-   float far=smoothstep(.35,1.5,max(fu,fv));
-   vec3 nn=texture2D(uN,vec2(u*.045+seed,v*.045)).rgb,st=texture2D(uN,vec2(u*.11+seed*3.,v*.012+seed)).rgb;
-   float s2=h11(vec2(seed,7.)),s3=h11(vec2(seed,11.));
-   c*=.9+.2*nn.r;c*=1.-.16*smoothstep(.5,.85,st.g)*smoothstep(0.,1.,v/H+.2);
-   c*=1.-.28*exp(-max(v,0.)*1.6)*(.6+nn.g*.6);
+   float u=vW.x,v=vW.y,len=vW.z,H=vW.w,seed=vB.x,ty=floor(vB.y+.5);float fu=max(fwidth(u),.003)*.7,fv=max(fwidth(v),.003)*.7;gEmi=vec3(0.);
+   float far=smoothstep(.3,1.3,max(fu,fv));
+   vec3 N=vWN,Tg=vec3(N.z,0.,-N.x);vec3 V=vFP-cameraPosition;float dist=length(V);vec3 vd=V/dist;float inn=step(0.,dot(N,vd));
+   vec3 vt=vec3(dot(vd,Tg),vd.y,max(-dot(vd,N),.12));
+   vec2 off=vec2(seed*37.,floor(vWN.x*3.)*.37);
+   vec3 nn=texture2D(uN,vec2(u*.03+seed,v*.03)).rgb,st=texture2D(uN,vec2(u*.13+seed*3.,v*.011+seed)).rgb;
+   float s2=h11(vec2(seed,7.)),s3=h11(vec2(seed,11.)),s4=h11(vec2(seed,19.));
    float fh=ty>2.5&&ty<3.5?4.4:ty>3.5&&ty<4.5?3.8:3.05;float fl=floor(v/fh),y=v-fl*fh;float topOk=step((fl+1.)*fh,H+.35);
-   if(ty<.5&&s2<.45){float a=bx(-.012,.012,fract(v/.42)*.42-.21,fv)+bx(-.012,.012,fract(u/.84+.5*mod(floor(v/.42),2.))*.84-.42,fu);c*=1.-.16*min(a,1.)*(1.-smoothstep(.03,.16,max(fu,fv)));c*=.95+.1*h11(floor(vec2(u/.84+.5*mod(floor(v/.42),2.),v/.42))+seed)*(1.-smoothstep(.1,.5,fu));}
-   if(ty<.5&&s3>.55){float b=bx(-.16,.16,abs(y-fh*.5)-fh*.5,fv);c=mix(c,c*vec3(.86,.82,.78),b*.8);}
-   if(len<1.5||v<0.)return;
    float bw=ty<.5?3.3:ty<1.5?3.6:ty<2.5?3.:ty<3.5?5.:2.6;float n=max(1.,floor(len/bw+.5)),bay=len/n,cx=floor(u/bay),x=(fract(u/bay)-.5)*bay;
-   float kh=h11(vec2(cx+seed*17.,3.)),ch=h11(vec2(cx+seed*31.,fl+1.)),hw=.62,a=.95,t=2.25,on=1.;
-   if(ty<1.5){if(kh<.16)on=0.;else if(kh<.36){hw=.33;a=1.45;}else if(kh>.72){hw=1.12;a=.85;t=2.3;}}
-   else if(ty<2.5){hw=1.05;a=.95;t=2.35;}
+   // cladding: thin stone on part of the blocks and on most ground floors, fine render elsewhere
+   bool apt=ty<.5;float col1=h11(vec2(cx+seed*13.,29.));bool stone=apt&&(s2<.3||(fl<.5&&s2<.85)||(s4>.55&&col1>.72));
+   vec3 al;vec2 bp;
+   if(stone){vec2 p=vec2(u,v)/2.4;al=tx(p+off,3);bp=bump(p+off,3)*.55;if(s2>=.3)c=mix(c,vec3(.60,.50,.38),.72);}
+   else if(ty>2.5&&ty<4.5){vec2 p=vec2(u,v)/3.6;al=tx(p+off,4);bp=bump(p+off,4)*.5;}
+   else{vec2 p=vec2(u,v)/2.6;al=mix(tx(p+off,1),tx(p*.31+off.yx,0),.45);bp=(bump(p*1.7+off,0)*.55+bump(p+off,1)*.35);if(apt&&s3>.5&&col1>.66&&s4<=.55)c*=mix(vec3(.80,.62,.48),vec3(.70,.72,.74),step(.5,s2));}
+   c*=mix(vec3(1.),al,stone?.8:.5);c*=.96+.08*nn.r;
+   c*=1.-.10*smoothstep(.55,.9,st.g)*smoothstep(.2,1.,v/H);c*=1.-.22*exp(-max(v,0.)*2.4)*(.5+nn.g);
+   gWN=N+(Tg*bp.x+vec3(0.,1.,0.)*bp.y)*.9*(1.-far);if(inn>.5)gWN=-gWN;
+   if(apt&&s3>.42){float b=bx(-.13,.13,abs(y-fh*.5)-fh*.5,fv);c=mix(c,c*vec3(.90,.87,.84),b*.8);c*=1.-.25*bx(.13,.17,fh*.5-abs(y-fh*.5),fv)*(1.-far);}
+   if(len<1.5||v<0.||inn>.5)return;
+   float kh=h11(vec2(cx+seed*17.,3.)),ch=h11(vec2(cx+seed*31.,fl+1.)),hw=.68,a=.95,t=2.3,on=1.;
+   float bo=mod(vB.z,8.),bs=floor(vB.z/8.);bool door=vB.z>.5&&fl>.5&&cx>=bo&&mod(cx-bo,bs)<.5&&fl*3.05<H-2.;
+   if(ty<1.5){if(door){hw=1.3;a=.1;t=2.35;}else if(kh<.14)on=0.;else if(kh<.34){hw=.34;a=1.45;}else if(kh>.68){hw=1.08;}}
+   else if(ty<2.5){hw=1.1;a=.95;t=2.4;}
    else if(ty<3.5){hw=bay*.47;a=fl<.5?.25:1.2;t=fl<.5?3.1:3.3;on=fl<.5?1.:step(.45,s3);}
    else if(ty<4.5){hw=bay*.5-.05;a=1.;t=2.9;}
    else on=step(.5,kh);
-   if(ty<.5&&fl<.5&&H>9.){a=.1;t=2.6;hw=min(bay*.42,1.5);on=step(.35,kh);}
+   bool lobby=apt&&fl<.5&&H>9.;if(lobby){a=.08;t=2.6;hw=min(bay*.42,1.45);on=step(.35,kh);}
    hw=min(hw,bay*.5-.12);on*=topOk;
-   float fr=bx(-hw-.07,hw+.07,x,fu)*bx(a-.07,t+.07,y,fv)*on,w=bx(-hw,hw,x,fu)*bx(a,t,y,fv)*on;
-   w=mix(w,on*(2.*hw/bay)*((t-a)/fh),far);fr=mix(fr,w,far);
-   vec3 vd=normalize(vFP-cameraPosition);vec3 N=normalize(cross(dFdx(vFP),dFdy(vFP)));if(dot(N,vd)>0.)N=-N;vec3 r=reflect(vd,N);r.y=abs(r.y);
-   float fz=.08+.6*pow(1.-abs(dot(vd,N)),3.);
-   vec3 sky=pow(skyAt(r),vec3(2.2));sky=mix(sky,vec3(dot(sky,vec3(.33))),.5);float sg=pow(max(dot(r,uSunD),0.),260.)*step(.0,uSunD.y)*(1.-uCloud);
-   vec3 gl=mix(vec3(.035,.045,.055)+.03*ch,vec3(.10,.2,.27),ty>2.5&&ty<4.5?.8:.15);
-   float mid=bx(-.03,.03,x,fu)*step(.5,hw);
-   float cur=step(.55,ch)*bx(hw*.25,hw,abs(x),fu)*.5;gl=mix(gl,vec3(.42,.38,.32),cur*(1.-far));
-   float shut=0.;if(ty<1.5&&!(fl<.5&&H>9.&&ty<.5)){float q=h11(vec2(cx*3.+seed,fl*5.));q=q<.45?.12:q<.8?q*.6:1.;shut=smoothstep(t-(t-a)*q-fv,t-(t-a)*q+fv,y);shut=mix(shut,q,far);}
-   vec3 sc=mix(vec3(.8,.78,.72),vec3(.55,.5,.43),step(.6,s2));sc*=.86+.14*smoothstep(.0,.03,abs(fract(y/.055)*.055-.0275))*(1.-smoothstep(.01,.03,fv))+.0;
-   float lit=step(h11(vec2(cx*7.+seed*5.,fl*3.+2.)),ty>1.5&&ty<2.5?.1:ty>2.5&&ty<3.5?.8:ty>3.5?.25:.52)*uNight;
-   vec3 win=mix(gl,sc,shut);float g1=w*(1.-shut);
-   float rec=smoothstep(t-.22,t,y)*.55+smoothstep(hw-.12,hw,x*sign(dot(uSunD,dFdx(vFP))+.001)*1.)*.25;win*=1.-rec*(1.-far);
-   c=mix(c,vec3(.78,.77,.74),fr*(1.-w)*(1.-far));c=mix(c,win,w);c=mix(c,vec3(.7),mid*w*(1.-shut)*(1.-far)*.8);
-   gEmi+=g1*(sky*fz*(1.-lit)+sg*vec3(5.,4.,2.6)*(1.-far*.7));
-   vec3 warm=mix(vec3(1.,.72,.38),vec3(.85,.92,1.),step(.8,ch));if(ty>2.5&&ty<3.5)warm*=.35+.9*texture2D(uN,vec2(u*.35+seed,floor(v*2.2)*.37)).g;gEmi+=g1*lit*warm*(.55+.5*ch)*(1.-cur*.5);
-   float sill=bx(-hw-.12,hw+.12,x,fu)*bx(a-.16,a-.07,y,fv)*on*(1.-far);c=mix(c,vec3(.72,.69,.63),sill);
-   c*=1.-.13*on*bx(-hw,hw,x,.08)*smoothstep(a-1.,a-.1,y)*step(y,a-.1)*nn.g*(1.-far);
-   if(ty>2.5&&ty<3.5&&fl<.5){float b=bx(3.35,4.1,y,fv);float hc=h11(vec2(cx+seed,21.));vec3 sg2=.5+.5*cos(6.283*(hc+vec3(0.,.33,.67)));c=mix(c,sg2*.7,b*.85*step(.3,hc));gEmi+=b*sg2*uNight*.6*step(.3,hc);}
-   if(ty>2.5&&ty<4.5){float p=bx(-.015,.015,abs(x)-bay*.5+.02,fu)+bx(-.015,.015,fract(v/1.1)*1.1-.55,fv);c*=1.-.2*min(p,1.)*(1.-w)*(1.-smoothstep(.05,.3,max(fu,fv)));}
+   float D=ty<2.5?.17:.09;vec2 sh=vt.xy/vt.z*D;float x2=x+sh.x,y2=y+sh.y;
+   float hole=bx(-hw,hw,x,fu)*bx(a,t,y,fv)*on,seen=bx(-hw,hw,x2,fu)*bx(a,t,y2,fv);
+   hole=mix(hole,on*(2.*hw/bay)*((t-a)/fh),far);seen=mix(seen,1.,far);
+   // the opening's own sides
+   vec3 side=c*mix(.62,.9,step(y2,a));
+   // behind the glass: a small room, seen in true perspective
+   vec3 q=vec3(x2,y2,0.);float rw=bay*.5-.06,rh=ty>2.5&&ty<3.5?4.2:2.75,rd=2.6+2.*ch;
+   float tz=rd/vt.z,tx1=(sign(vt.x)*rw-q.x)/(abs(vt.x)<1e-3?1e-3:vt.x),ty1=((vt.y>0.?rh:.02)-q.y)/(abs(vt.y)<1e-3?1e-3:vt.y);tx1=max(tx1,0.);ty1=max(ty1,0.);float tm=min(tz,min(tx1,ty1));vec3 hit=q+vt*tm;
+   vec3 rc=mix(vec3(.62,.57,.5),mix(vec3(.66,.6,.47),vec3(.42,.5,.55),h11(vec2(cx*5.+seed,fl))),.6);
+   float dep=clamp(hit.z/rd,0.,1.);vec3 room=rc*(tm==ty1?(vt.y>0.?.95:.34):tm==tx1?.62:.78);
+   if(tm==tz){float fx=h11(vec2(cx*3.+seed,fl*7.));vec2 w=vec2(hit.x+(fx-.5)*1.6,hit.y);room=mix(room,room*vec3(.35,.28,.22),bx(-.75,.75,w.x,.02)*step(w.y,.85+fx*.7));room=mix(room,vec3(.3,.42,.5)*(.5+fx),bx(-.35,.35,w.x-1.,.02)*bx(1.35,1.95,w.y,.02));}
+   room=mix(room,vec3(.3,.29,.27),far);float day=(lobby?.45:1.)*(1.-uNight)*(.42-.27*dep)*mix(1.,.55,far);
+   float lit=step(h11(vec2(cx*7.+seed*5.,fl*3.+2.)),ty>1.5&&ty<2.5?.1:ty>2.5&&ty<3.5?.8:ty>3.5?.25:.5)*uNight;
+   vec3 warm=mix(vec3(1.,.72,.40),vec3(.85,.92,1.),step(.8,ch));vec3 inside_=room*(day*.55+lit*warm*(1.5-.6*dep));
+   float cq=h11(vec2(cx*11.+seed,fl*13.));float cur=cq<.5?bx(hw*(.25+cq),hw,abs(x2),.02):cq>.86?1.:0.;cur*=ty<2.5?1.:0.;vec3 cc=mix(vec3(.72,.68,.6),vec3(.5,.52,.5),step(.93,cq))*(.82+.18*sin(x2*46.+sin(y2*2.)*1.5));inside_=mix(inside_,cc*((1.-uNight)*.34+lit*warm*.75),cur*.88*(1.-far*.4));
+   vec3 r=reflect(vd,N);r.y=abs(r.y)+.02;float fz=.07+.7*pow(1.-abs(dot(vd,N)),3.6);if(ty>2.5&&ty<4.5)fz+=.14;
+   vec3 sky=pow(skyAt(normalize(r)),vec3(2.2));float city=smoothstep(.02,.34,r.y+.1*texture2D(uN,vec2(atan(r.x,r.z)*1.3,.3)).r);sky=mix(vec3(dot(sky,vec3(.33)))*vec3(.55,.52,.48),sky,city);float sg=pow(max(dot(r,uSunD),0.),900.)*step(.0,uSunD.y)*(1.-uCloud);
+   vec3 em=inside_+sky*fz*(1.-lit*.7)*(1.-cur*.35)+sg*vec3(5.,3.9,2.5)*step(.6,h11(vec2(cx,fl*3.+seed)))*(1.-far*.8);vec3 df=vec3(0.);
+   // aluminium frame, set back in the opening
+   float fr=1.-bx(-hw+.055,hw-.055,x2,fu)*bx(a+.055,t-.055,y2,fv);fr=max(fr,bx(-.032,.032,x2,fu)*step(.5,hw));if(ty>2.5&&ty<3.5)fr=max(fr,bx(-.03,.03,abs(x2)-hw*.5,fu));if(ty<1.5&&hw<.5)fr=max(fr,bx(-.03,.03,y2-(a+t)*.5,fv));
+   vec3 fc=s4<.5?vec3(.74,.74,.72):s4<.75?vec3(.16,.13,.11):vec3(.36,.37,.38);fr*=1.-far;em*=1.-fr;df=mix(df,fc,fr);
+   // roller shutter
+   if(ty<1.5&&!lobby){float qh=h11(vec2(cx*3.+seed,fl*5.));qh=qh<.42?.10:qh<.8?qh*.55:.985;float yb=t-(t-a)*qh;float sm=smoothstep(yb-fv,yb+fv,y+sh.y*.45);sm=mix(sm,qh,far);vec3 sc=mix(vec3(.80,.78,.73),vec3(.55,.48,.40),step(.68,s2));float sl=fract(y/.05);sc*=mix(.86,.72+.28*smoothstep(.0,.35,sl)*(1.-smoothstep(.85,1.,sl)),1.-smoothstep(.008,.03,fv));em*=1.-sm;df=mix(df,sc,sm);}
+   float shade=1.-.42*smoothstep(t-.02,t-.3,-0.+y2)*0.;df*=shade;
+   vec3 op=mix(side,df,seen);c=mix(c,op,hole);gEmi+=em*hole*seen;gWN=mix(gWN,N,hole);
+   // sill and lintel shadow
+   float sill=bx(-hw-.1,hw+.1,x,fu)*bx(a-.09,a,y,fv)*on*(1.-far)*(door||lobby?0.:1.);c=mix(c,vec3(.70,.67,.61),sill);c*=1.-.3*on*bx(-hw-.06,hw+.06,x,.05)*bx(a-.2,a-.09,y,.05)*(1.-far)*(door||lobby?0.:1.);
+   c*=1.-.2*on*step(.5,1.-hole)*bx(-hw,hw,x,.05)*smoothstep(a-1.1,a-.1,y)*step(y,a-.09)*nn.g*st.r*(1.-far);
+   if(ty>2.5&&ty<3.5&&fl<.5){float b=bx(3.35,4.1,y,fv);float hc=h11(vec2(cx+seed,21.));vec3 sg2=.5+.5*cos(6.283*(hc+vec3(0.,.33,.67)));c=mix(c,sg2*.55,b*.85*step(.3,hc));gEmi+=b*sg2*uNight*.6*step(.3,hc);}
+   if(ty>2.5&&ty<4.5){float p=bx(-.015,.015,abs(x)-bay*.5+.02,fu)+bx(-.015,.015,fract(v/1.1)*1.1-.55,fv);c*=1.-.25*min(p,1.)*(1.-hole)*(1.-smoothstep(.05,.3,max(fu,fv)));}
    c*=1.-uWet*.18;
   }`,
   color: 'wall(diffuseColor.rgb);', emi: 'totalEmissiveRadiance+=gEmi;' });
-export const roofMat = mat({ side: T.DoubleSide, vertexColors: true }, { key: 'roof', fh: `vec3 rCol(vec3 c){vec2 p=vFP.xz;vec3 a=texture2D(uN,p*.021).rgb,b=texture2D(uN,p*.13).rgb;float f=fwidth(p.x)+fwidth(p.y);c*=.78+.4*a.r;c=mix(c,vec3(.33,.32,.3),smoothstep(.56,.8,a.g)*.42);c*=.92+.16*b.b;float s=smoothstep(.04,.0,abs(fract(p.x)-.5))*(1.-smoothstep(.05,.3,f));return c*(1.-.12*s)*(1.-uWet*.3);}`, color: 'diffuseColor.rgb=rCol(diffuseColor.rgb);' });
-const tileMat = mat({ vertexColors: true, side: T.DoubleSide }, { key: 'tile', vh: 'attribute vec2 uv2x;varying vec2 vT;', vert: 'vT=uv2x;', fh: `varying vec2 vT;`, color: `{float f=max(fwidth(vT.x),fwidth(vT.y));float k=1.-smoothstep(.06,.25,f);float a=fract(vT.y/.34),b=abs(fract(vT.x/.24)-.5)*2.;vec3 q=texture2D(uN,vFP.xz*.07).rgb;diffuseColor.rgb*=.8+.35*q.r;diffuseColor.rgb*=1.-k*(.38*smoothstep(.8,1.,a)+.28*smoothstep(.55,1.,b));diffuseColor.rgb*=.93+.14*h11(floor(vT/vec2(.24,.34)))*k;}` });
+export const roofMat = mat({ side: T.DoubleSide, vertexColors: true }, { key: 'roof', surf: 1, fh: `varying vec3 vWN;vec3 rCol(vec3 c){vec2 p=vFP.xz;vec3 a=texture2D(uN,p*.021).rgb,b=texture2D(uN,p*.13).rgb;float k=dot(c,vec3(1.));vec3 q=k>1.35?tx(p/2.8,0):k>.9?tx(p/3.4,7):tx(p/2.6,12);c*=mix(vec3(1.),q,.75);c*=.8+.4*a.r;c=mix(c,vec3(.20,.19,.18),smoothstep(.52,.8,a.g)*.45);c=mix(c,c*.72,smoothstep(.62,.7,b.g)*.5);vec2 bq=k>1.35?bump(p/2.8,0):bump(p/3.4,7);gWN=vec3(bq.x*.6,1.,-bq.y*.6);return c*(1.-uWet*.3);}`, vh: 'varying vec3 vWN;', vert: 'vWN=normal;', color: 'diffuseColor.rgb=rCol(diffuseColor.rgb);if(abs(vWN.y)<.5)gWN=vec3(0.);' });
+const tileMat = mat({ vertexColors: true, side: T.DoubleSide }, { key: 'tile', surf: 1, vh: 'attribute vec2 uv2x;varying vec2 vT;varying vec3 vWN;', vert: 'vT=uv2x;vWN=normal;', fh: `varying vec2 vT;varying vec3 vWN;`, color: `{vec2 p=vec2(vT.x,vT.y)/2.7;vec3 q=texture2D(uN,vFP.xz*.05).rgb;vec3 t=tx(p,14);t=mix(vec3(dot(t,vec3(.333))),t,.35);diffuseColor.rgb*=pow(t,vec3(1.15))*(.82+.36*q.r);vec2 b=bump(p,14);vec3 N=normalize(vWN);vec3 U_=normalize(vec3(N.z,0.,-N.x)+1e-4),W_=cross(N,U_);gWN=N+U_*b.x*1.1+W_*b.y*1.1;}` });
 
 class Buf { constructor(...n) { this.n = n; this.a = n.map(() => []); } geo(names) { // make every triangle face the way its normal points
     const [P, N] = this.a; for (let i = 0; i < P.length; i += 9) { const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2]; if ((uy * vz - uz * vy) * N[i] + (uz * vx - ux * vz) * N[i + 1] + (ux * vy - uy * vx) * N[i + 2] < 0) this.a.forEach((a, k) => { const n = this.n[k], o = i / 9 * 3 * n; for (let q = 0; q < n; q++) { const t = a[o + n + q]; a[o + n + q] = a[o + 2 * n + q]; a[o + 2 * n + q] = t; } }); }
@@ -65,7 +85,7 @@ const col = new T.Color();
 export const obst = [];                  // extra things to stand on or bump into: {x,z,hx,hz,ry,h}
 
 export function buildBuildings(rows) {
-  const chunks = new Map(), roofBits = { stair: [], ac: [], solar: [] }, balc = [[], []], tall = { h: 0 };
+  const chunks = new Map(), roofBits = { stair: [], ac: [], solar: [] }, balc = [[], []], tall = { h: 0 }, extra = [[], [], [], []];
   const chunk = (x, z, d) => { const s = d ? 320 : 900, k = (d ? 'c' : 'w') + Math.floor(x / s) + ',' + Math.floor(z / s); chunks.has(k) || chunks.set(k, { w: new Buf(3, 3, 3, 4, 3), r: new Buf(3, 3, 3), t: new Buf(3, 3, 3, 2), d }); return chunks.get(k); };
   const ao = [[], []];
   rows.forEach((r, bi) => {
@@ -79,10 +99,11 @@ export function buildBuildings(rows) {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < .05) continue; if (L > bl) { bl = L; best = i; }
       const nx = -dz / L, nz = dx / L, W = C.w.a;
-      for (const [q, y] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { W[0].push(q ? bx : ax, y ? top : 0, q ? bz : az); W[1].push(nx, 0, nz); W[2].push(...wc); W[3].push(q * L, y ? top : 0, L, h); W[4].push(seed, ty, 0); }
+      const hasB = det && type == 'apt' && L > 5.5 && h > 8, nb = Math.max(1, Math.round(L / 3.3)), boff = Math.min(nb - 1, 1 + (rnd(bi, i) * 2 | 0)), bstep = L > 16 ? 3 : 2, bcode = hasB ? boff + 8 * bstep : 0;
+      for (const [q, y] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { W[0].push(q ? bx : ax, y ? top : 0, q ? bz : az); W[1].push(nx, 0, nz); W[2].push(...wc); W[3].push(q * L, y ? top : 0, L, h); W[4].push(seed, ty, bcode); }
       if (det) { // contact shade on the ground, balconies
         const o = 2.6; for (const [q, e] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { ao[0].push((q ? bx : ax) + nx * o * e, .02, (q ? bz : az) + nz * o * e); ao[1].push(e ? 0 : .42); }
-        if (type == 'apt' && L > 5.5 && h > 8) { const nb = Math.max(1, Math.round(L / 3.3)), bay = L / nb, st = seed > .5 ? 1 : 0, off = 1 + (rnd(bi, i) * 2 | 0), step = L > 16 ? 3 : 2; for (let k = off; k < nb; k += step) { if (rnd(bi * 3 + i, k) < .2) continue; const u = (k + .5) * bay; for (let f = 1; f * FLOOR < h - 2; f++) balc[st].push({ x: ax + dx / L * u + nx * .02, y: f * FLOOR, z: az + dz / L * u + nz * .02, ry: Math.atan2(nx, nz), sx: Math.min(bay * 1.08, 4) / 3, c: st ? 0xffffff : col.clone().multiplyScalar(.98 + .06 * rnd(k)).getHex() }); } }
+        if (hasB) { const bay = L / nb, st = seed > .5 ? 1 : 0; for (let k = boff; k < nb; k += bstep) { const u = (k + .5) * bay, X = ax + dx / L * u, Z = az + dz / L * u, ry = Math.atan2(nx, nz), sx = Math.min(bay * 1.08, 4) / 3; for (let f = 1; f * FLOOR < h - 2; f++) { balc[st].push({ x: X + nx * .02, y: f * FLOOR, z: Z + nz * .02, ry, sx, c: st ? 0xffffff : col.clone().multiplyScalar(.98 + .06 * rnd(k)).getHex() }); const q = rnd(bi * 7 + i, k * 31 + f); if (q < .62) extra[q < .24 ? 0 : q < .42 ? 1 : q < .5 ? 2 : 3].push({ x: X + nx * .05, y: f * FLOOR + .08, z: Z + nz * .05, ry, s: 1, sx: q > .24 && q < .42 && q * 1000 % 2 < 1 ? -1 : 1, sy: 1, sz: 1 }); } } }
       }
     }
     // roofs
@@ -105,9 +126,10 @@ export function buildBuildings(rows) {
   scene.add(G);
   // balconies: solid parapet / glass-and-rail
   const s = new Kit().box(3, .16, 1.5, 0xffffff, 0, 0, .75).box(3, .95, .1, 0xffffff, 0, .5, 1.45).box(.1, .95, 1.4, 0xffffff, -1.45, .5, .75).box(.1, .95, 1.4, 0xffffff, 1.45, .5, .75).done();
-  const g = new Kit().box(3, .16, 1.5, 0xe8e4da, 0, 0, .75).box(3, .82, .03, 0x7fa0a8, 0, .52, 1.45).box(.03, .82, 1.4, 0x7fa0a8, -1.47, .52, .75).box(.03, .82, 1.4, 0x7fa0a8, 1.47, .52, .75).box(3, .05, .06, 0x8c8c88, 0, .96, 1.45).done();
+  const g = new Kit().box(3, .16, 1.5, 0xe8e4da, 0, 0, .75).box(3, .82, .03, 0xb9c8c6, 0, .52, 1.45).box(.03, .82, 1.4, 0xb9c8c6, -1.47, .52, .75).box(.03, .82, 1.4, 0xb9c8c6, 1.47, .52, .75).box(3, .05, .06, 0x8c8c88, 0, .96, 1.45).done();
   const bm = mat({ vertexColors: true }, { key: 'balc', color: 'diffuseColor.rgb*=.92+.14*texture2D(uN,vFP.xy*.2+vFP.zz*.13).r;' });
   const bal = new T.Group(); bal.add(cells(s, bm, balc[0], 320), cells(g, bm, balc[1], 320)); scene.add(bal);
+  buildBalconyLife(extra, bal);
   // roof clutter: stair rooms, air conditioners, solar boilers
   const pm = mat({ vertexColors: true }, { key: 'kit' });
   scene.add(cells(new Kit().box(1, 1, 1, 0xffffff, 0, .5, 0).box(1.06, .06, 1.06, 0xbdb8ad, 0, 1.02, 0).box(.28, .74, .02, 0x6d6a62, .1, .38, .505).done(), pm, roofBits.stair, 900));
@@ -118,6 +140,14 @@ export function buildBuildings(rows) {
   const ag = new T.BufferGeometry(); ag.setAttribute('position', new T.Float32BufferAttribute(ao[0], 3)); ag.setAttribute('aA', new T.Float32BufferAttribute(ao[1], 1));
   const am = new T.Mesh(ag, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: 'attribute float aA;varying float v;varying float d;void main(){v=aA;vec4 p=modelViewMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying float v;varying float d;void main(){gl_FragColor=vec4(.03,.03,.05,v*v*2.2*(1.-smoothstep(500.,1500.,d)));}' })); am.renderOrder = 1; scene.add(am);
   makeGrid(); return { balconies: bal, bits, tallest: tall.b };
+}
+/** What people keep on balconies: plants, chairs, a folded clothes rack, an awning. */
+function buildBalconyLife(L, G) {
+  const m = mat({ vertexColors: true, side: T.DoubleSide }, { key: 'kit' }), P = new Kit(); for (let i = 0; i < 4; i++) { const x = -1.15 + i * .3; P.cyl(.11, .085, .2, 8, [0xb0603c, 0xd9d2c4, 0xb0603c, 0x6b5a4c][i], x, .1, 1.2); for (let q = 0; q < 9; q++) { const a = q * 2.4 + i, r = .07 + rnd(q, i) * .13; P.add(new T.PlaneGeometry(.09, .26).translate(0, .12, 0), [0x55793a, 0x6d9145, 0x47692f][q % 3], x + Math.cos(a) * r * .4, .2 + rnd(i, q) * .08, 1.2 + Math.sin(a) * r * .4, Math.cos(a) * .6, a, Math.sin(a) * .6); } }
+  const C = new Kit(); for (const x of [-.55, .45]) { C.box(.46, .04, .46, 0xe9e7df, x, .42, .75).box(.46, .5, .04, 0xe9e7df, x, .68, .53, -.15); for (const a of [-.2, .2]) for (const b of [.55, .95]) C.box(.035, .42, .035, 0xd8d6ce, x + a, .21, b); } C.cyl(.3, .3, .03, 14, 0xcfc9ba, -.05, .62, .85).cyl(.03, .03, .6, 6, 0x8c8c86, -.05, .31, .85);
+  const W = new Kit(); const cl = [0xd9e2ea, 0xc8433a, 0xf0ece0, 0x3f6d9c, 0x4a4f55, 0xe5c04f, 0xf4f4f0]; for (const y of [.72, .92]) W.box(2.5, .012, .012, 0x999999, 0, y + .2, 1.62 - (y - .7) * .4); for (let i = 0; i < 7; i++) W.box(.27, .34 + rnd(i, 1) * .26, .012, cl[i], -1.1 + i * .36, .66 + rnd(i, 2) * .06, 1.6);
+  const A = new Kit(); A.add(new T.PlaneGeometry(3, 1.25), 0xc9b48b, 0, 2.42, .62, -1.25); for (let i = 0; i < 5; i++) A.add(new T.PlaneGeometry(.3, 1.25), 0xf2ede0, -1.2 + i * .6, 2.426, .624, -1.25);
+  [P, C, W, A].forEach((k, i) => G.add(cells(k.done(), m, L[i], 320, i > 1)));
 }
 function up(a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0; }
 function roofPoly(R, p, h, c, n) { const v = []; for (let i = 0; i < n; i++) v.push(new T.Vector2(p[i * 2], p[i * 2 + 1])); for (const t of T.ShapeUtils.triangulateShape(v, [])) { const q = t.map(i => [v[i].x, v[i].y]); if (!up(...q)) q.reverse(); for (const [x, z] of q) { R.a[0].push(x, h, z); R.a[1].push(0, 1, 0); R.a[2].push(c.r, c.g, c.b); } } }
@@ -155,25 +185,26 @@ export function groundAt(x, z, y, step = .5) { let g = 0; for (const b of around
 export function collide(p, r, step = .5) { let hit = null; for (let k = 0; k < 2; k++) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { if ((i && Math.floor((p.x + i * r) / S) == Math.floor(p.x / S)) || (j && Math.floor((p.z + j * r) / S) == Math.floor(p.z / S))) continue; for (const b of around(p.x + i * r, p.z + j * r)) { if (top(b, p.x, p.z) <= p.y + step || (b.y0 && p.y + r * 2 < b.y0)) continue; const inn = inside(b.p, p.x, p.z), d = edge(b.p, p.x, p.z); if (inn || d < r) { const [qx, qz, nx, nz] = near; let ox = p.x - qx, oz = p.z - qz; const l = Math.hypot(ox, oz); if (inn || l < 1e-4) { ox = nx; oz = nz; } else { ox /= l; oz /= l; } p.x = qx + ox * r; p.z = qz + oz * r; hit = { x: ox, z: oz, b }; } } } return hit; }
 
 // ---------- ground: flat layers painted in order, so nothing flickers
+const NB = (l, k) => `{vec2 b_=bump(${l},${k});gWN=vec3(b_.x*BS,1.,-b_.y*BS);}`;
 const G = {
-  grass: `vec3 a=texture2D(uN,p*.012).rgb,b=texture2D(uN,p*.11).rgb,g=texture2D(uN,p*.9).rgb;c=mix(vec3(.115,.17,.045),vec3(.24,.27,.09),a.r*.75+b.g*.35);c=mix(c,vec3(.36,.29,.17),smoothstep(.68,.86,a.g)*.6);c*=mix(.72+.56*g.b,1.,far);`,
-  yard: `vec3 a=texture2D(uN,p*.015).rgb,b=texture2D(uN,p*.09).rgb,g=texture2D(uN,p*.7).rgb;c=mix(vec3(.33,.3,.24),vec3(.15,.19,.07),smoothstep(.38,.58,a.r*.6+b.r*.4));c*=.8+.4*mix(g.b,.5,far);`,
-  urban: `vec3 a=texture2D(uN,p*.004).rgb,b=texture2D(uN,p*.03).rgb;c=mix(vec3(.31,.285,.24),vec3(.17,.19,.09),smoothstep(.42,.6,a.g*.5+b.r*.5));`,
-  sand: `vec3 a=texture2D(uN,p*.0022).rgb,b=texture2D(uN,p*.02).rgb,g=texture2D(uN,p*vec2(.35,.9)*.35).rgb;c=mix(vec3(.56,.44,.28),vec3(.66,.54,.37),a.r);c=mix(c,vec3(.27,.29,.15),smoothstep(.5,.72,b.g*.6+a.g*.4)*.75);c*=.88+.24*mix(g.b,.5,far);`,
-  school: `vec3 a=texture2D(uN,p*.02).rgb,g=texture2D(uN,p*.6).rgb;c=mix(vec3(.4,.37,.32),vec3(.3,.29,.26),a.r);c*=.86+.28*mix(g.b,.5,far);`,
-  asphalt: `vec3 a=texture2D(uN,p*.018).rgb,b=texture2D(uN,p*.16).rgb,g=texture2D(uN,p*1.7).rgb;c=mix(vec3(.15,.15,.155),vec3(.225,.22,.21),a.r*.7+b.g*.3);c=mix(c,vec3(.075),smoothstep(.62,.7,a.g)*.35);c*=.78+.44*mix(g.b,.5,far);wetK=1.;`,
-  parking: `vec3 a=texture2D(uN,p*.02).rgb,g=texture2D(uN,p*1.7).rgb;c=mix(vec3(.17,.17,.175),vec3(.23,.225,.215),a.r);c*=.8+.4*mix(g.b,.5,far);wetK=1.;`,
-  walk: `vec3 a=texture2D(uN,p*.03).rgb,g=texture2D(uN,p*.8).rgb;c=mix(vec3(.4,.37,.33),vec3(.5,.47,.42),a.r);vec2 q=p/vec2(.4,.2);q.x+=.5*mod(floor(q.y),2.);vec2 e=abs(fract(q)-.5);float j=max(smoothstep(.45,.49,e.x),smoothstep(.41,.47,e.y));c*=1.-.3*j*(1.-smoothstep(.03,.12,f));c*=.93+.14*h11(floor(q))*(1.-smoothstep(.08,.3,f));c*=1.-.2*smoothstep(.55,.8,g.g);wetK=.7;`,
-  foot: `vec3 a=texture2D(uN,p*.03).rgb,g=texture2D(uN,p*.9).rgb;c=mix(vec3(.48,.42,.34),vec3(.55,.5,.42),a.r);vec2 q=p/.3;vec2 e=abs(fract(q)-.5);c*=1.-.22*max(smoothstep(.45,.49,e.x),smoothstep(.45,.49,e.y))*(1.-smoothstep(.03,.12,f));c*=.88+.24*mix(g.b,.5,far);wetK=.6;`,
-  plaza: `vec3 a=texture2D(uN,p*.03).rgb;c=mix(vec3(.5,.45,.38),vec3(.58,.54,.48),a.r);vec2 q=p/1.2;vec2 e=abs(fract(q)-.5);c*=1.-.25*max(smoothstep(.48,.495,e.x),smoothstep(.48,.495,e.y))*(1.-smoothstep(.1,.4,f));c=mix(c,vec3(.42,.3,.24),step(3.,mod(floor(q.x)+floor(q.y),4.))*.45);wetK=.8;`,
-  play: `vec3 a=texture2D(uN,p*.05).rgb,g=texture2D(uN,p*1.5).rgb;c=mix(vec3(.1,.27,.36),vec3(.55,.2,.12),smoothstep(.49,.51,a.r));c*=.85+.3*mix(g.b,.5,far);`,
-  cycle: `vec3 g=texture2D(uN,p*1.2).rgb;c=vec3(.42,.17,.12)*(.85+.3*mix(g.b,.5,far));wetK=.8;`,
-  curb: `c=vec3(.62,.6,.56)*(.85+.3*texture2D(uN,p*.4).g);`,
-  wroad: `c=vec3(.2,.2,.205)*(.85+.3*texture2D(uN,p*.05).r);wetK=.8;`,
+  grass: `vec3 a=texture2D(uN,p*.012).rgb,b=texture2D(uN,p*.11).rgb;vec3 t=mix(tx(p/2.3,9),tx(p.yx/3.7+.3,9),b.r);t=mix(vec3(dot(t,vec3(.333))),t,.55);c=mix(vec3(.082,.135,.028),vec3(.175,.215,.055),a.r*.7+b.g*.35);c*=pow(t,vec3(1.25));vec3 d=vec3(.30,.215,.125)*tx(p/2.6,15);c=mix(c,d,smoothstep(.70,.84,a.g+.12*(t.g-1.))*.7);${NB('p/2.3', 9)}`,
+  yard: `vec3 a=texture2D(uN,p*.015).rgb,b=texture2D(uN,p*.09).rgb;vec3 g=vec3(.115,.155,.045)*tx(p/2.3,9),d=vec3(.36,.29,.195)*tx(p/2.6,15);c=mix(d,g,smoothstep(.40,.54,a.r*.6+b.r*.4+.06*(d.g-.29)));${NB('p/2.6', 15)}`,
+  urban: `vec3 a=texture2D(uN,p*.004).rgb,b=texture2D(uN,p*.03).rgb;c=mix(vec3(.31,.27,.215),vec3(.15,.175,.075),smoothstep(.42,.6,a.g*.5+b.r*.5));`,
+  sand: `vec3 a=texture2D(uN,p*.0022).rgb,b=texture2D(uN,p*.02).rgb;c=mix(vec3(.56,.43,.27),vec3(.66,.53,.36),a.r)*tx(p/3.,11);c=mix(c,vec3(.23,.26,.12),smoothstep(.5,.72,b.g*.6+a.g*.4)*.75);${NB('p/3.', 11)}`,
+  school: `vec3 a=texture2D(uN,p*.02).rgb;c=mix(vec3(.44,.40,.34),vec3(.34,.32,.29),a.r)*mix(vec3(1.),tx(p/3.2,7),.6);${NB('p/3.2', 7)}`,
+  asphalt: `vec3 a=texture2D(uN,p*.018).rgb,b=texture2D(uN,p*.16).rgb;c=mix(vec3(.125,.124,.125),vec3(.185,.18,.172),a.r*.7+b.g*.3)*pow(mix(tx(p/2.6,5),tx(p.yx/4.1,5),.4),vec3(1.5));c=mix(c,c*.5,smoothstep(.62,.66,a.g)*.55);c*=1.-.25*smoothstep(.66,.8,b.r);${NB('p/2.6', 5)}wetK=1.;`,
+  parking: `vec3 a=texture2D(uN,p*.02).rgb,b=texture2D(uN,p*.3).rgb;c=mix(vec3(.15,.149,.15),vec3(.21,.205,.195),a.r)*pow(tx(p/2.6,5),vec3(1.4));c*=1.-.3*smoothstep(.7,.85,b.r);${NB('p/2.6', 5)}wetK=1.;`,
+  walk: `vec3 a=texture2D(uN,p*.03).rgb,g=texture2D(uN,p*.8).rgb;c=mix(vec3(.42,.375,.32),vec3(.51,.47,.41),a.r);vec2 q=p/vec2(.4,.2);q.x+=.5*mod(floor(q.y),2.);vec2 e=abs(fract(q)-.5);float j=max(smoothstep(.45,.49,e.x),smoothstep(.41,.47,e.y));float nf=1.-smoothstep(.03,.12,f);c*=1.-.42*j*nf;c*=.88+.24*h11(floor(q))*(1.-smoothstep(.08,.3,f));c*=mix(vec3(1.),tx(p/1.7,7),.55);c*=1.-.25*smoothstep(.6,.85,g.g);c*=.94+.12*smoothstep(.3,.7,texture2D(uN,p*.07).g);${NB('p/1.7', 7)}gWN.xz+=sign(fract(q)-.5)*vec2(smoothstep(.4,.49,e.x),smoothstep(.34,.47,e.y))*.5*nf;wetK=.7;`,
+  foot: `vec3 a=texture2D(uN,p*.03).rgb;c=mix(vec3(.46,.40,.32),vec3(.54,.48,.395),a.r);vec2 q=p/.3;vec2 e=abs(fract(q)-.5);float nf=1.-smoothstep(.03,.12,f);c*=1.-.32*max(smoothstep(.45,.49,e.x),smoothstep(.45,.49,e.y))*nf;c*=.92+.16*h11(floor(q)+7.)*nf;c*=mix(vec3(1.),tx(p/1.9,7),.6);${NB('p/1.9', 7)}wetK=.6;`,
+  plaza: `vec3 a=texture2D(uN,p*.03).rgb;c=mix(vec3(.5,.44,.36),vec3(.58,.53,.46),a.r)*mix(vec3(1.),tx(p/3.,8),.8);vec2 q=p/1.2;c=mix(c,vec3(.36,.25,.19)*tx(p/3.,8),step(3.,mod(floor(q.x)+floor(q.y),4.))*.5);${NB('p/3.', 8)}wetK=.8;`,
+  play: `vec3 a=texture2D(uN,p*.05).rgb;c=mix(vec3(.07,.21,.30),vec3(.46,.15,.085),smoothstep(.49,.505,a.r));c*=pow(tx(p/.9,12),vec3(.45));${NB('p/.9', 12)}`,
+  cycle: `c=vec3(.36,.135,.09)*pow(tx(p/2.,5),vec3(1.4));${NB('p/2.', 5)}wetK=.8;`,
+  curb: `c=vec3(.60,.58,.54)*mix(vec3(1.),tx(p/1.4,7),.5);{float k=fract((p.x+p.y)*.7);c*=1.-.35*smoothstep(.02,.0,min(k,1.-k))*(1.-smoothstep(.03,.12,f));}`,
+  wroad: `c=vec3(.175,.175,.178)*(.85+.3*texture2D(uN,p*.05).r);wetK=.8;`,
 };
 const layer = {};
 export function groundMat(k) {
-  return mat({ depthTest: false, depthWrite: false }, { key: 'g' + k, fh: 'float wetK=0.;vec3 gRef;', color: `{vec2 p=vFP.xz;vec3 c=vec3(.3);float f=max(fwidth(p.x),fwidth(p.y)),far=smoothstep(.08,.5,f);${G[k]}
+  return mat({ depthTest: false, depthWrite: false }, { key: 'g' + k, surf: 1, fh: 'float wetK=0.;vec3 gRef;', color: `{vec2 p=vFP.xz;float BS=.85*(1.-smoothstep(25.,120.,distance(vFP,cameraPosition)))*(1.-uWet*.6);vec3 c=vec3(.3);float f=max(fwidth(p.x),fwidth(p.y)),far=smoothstep(.08,.5,f);${G[k]}
     float pud=smoothstep(.5,.62,texture2D(uN,p*.05).r)*uWet*wetK;c*=1.-uWet*.38;vec3 vd=normalize(vFP-cameraPosition);float fr=pow(1.-abs(vd.y),4.);vec3 r=vec3(vd.x,abs(vd.y),vd.z);gRef=pow(skyAt(normalize(r)),vec3(2.2))*(uWet*wetK*.25+pud*.75)*(.12+.88*fr);c*=1.-pud*.5;diffuseColor.rgb=c;}`, emi: 'totalEmissiveRadiance+=gRef;' });
 }
 export function flat(V, I, m, order, y = 0) {
